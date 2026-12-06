@@ -1,0 +1,719 @@
+--!nocheck
+-- NeverGonnaGiveUp | Cosmetic Hub (visual-only)
+-- GUI style: Neverlose. No combat functions.
+
+-- ========== ANTI DOUBLE-INJECT ==========
+if getgenv and getgenv().NeverGonnaGiveUp and getgenv().NeverGonnaGiveUp.Unload then
+    pcall(getgenv().NeverGonnaGiveUp.Unload)
+end
+getgenv().NeverGonnaGiveUp = getgenv().NeverGonnaGiveUp or {}
+
+-- ========== SERVICES ==========
+local Players           = game:GetService("Players")
+local UserInputService  = game:GetService("UserInputService")
+local RunService        = game:GetService("RunService")
+local TweenService      = game:GetService("TweenService")
+local SoundService      = game:GetService("SoundService")
+local Lighting          = game:GetService("Lighting")
+local HttpService       = game:GetService("HttpService")
+local VirtualUser       = game:GetService("VirtualUser")
+
+local lp = Players.LocalPlayer
+local playerGui = lp:WaitForChild("PlayerGui", 15)
+if not playerGui then return warn("NeverGonnaGiveUp: PlayerGui not found") end
+
+-- ========== CONFIG ==========
+local CONFIG_FILE = ("NG_%d.json"):format(lp.UserId)
+
+local S = {
+    chinaHat             = false,
+    chinaHatColor        = { 0, 255, 140 },
+    chinaHatTransparency = 0.5,
+    trail                = false,
+    trailColor           = { 0, 255, 140 },
+    thirdPerson          = false,
+    clientSound          = false,
+    soundId              = "rbxassetid://9046744776",
+    soundVolume          = 0.5,
+    fullBright           = false,
+    antiAfk              = true,
+    espPlayers           = true,   -- только подсветка своего вида (см. ниже)
+    espBoxes             = true,
+    espNames             = true,
+    espDistance          = true,
+    toggleKey            = "RightShift",
+}
+
+local function saveConfig()
+    pcall(function()
+        writefile(CONFIG_FILE, HttpService:JSONEncode(S))
+    end)
+end
+
+local function loadConfig()
+    pcall(function()
+        if isfile and isfile(CONFIG_FILE) then
+            local data = HttpService:JSONDecode(readfile(CONFIG_FILE))
+            for k, v in pairs(data) do
+                if S[k] ~= nil and type(S[k]) == type(v) then S[k] = v end
+            end
+        end
+    end)
+end
+loadConfig()
+
+-- ========== COLORS ==========
+local AC  = Color3.fromRGB(0, 255, 140)
+local BG  = Color3.fromRGB(15, 15, 18)
+local BG2 = Color3.fromRGB(22, 22, 28)
+local TXT = Color3.fromRGB(220, 220, 225)
+
+-- ========== GUI ROOT ==========
+for _, g in ipairs(playerGui:GetChildren()) do
+    if g:IsA("ScreenGui") and g.Name == "NeverGonnaGiveUp" then g:Destroy() end
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "NeverGonnaGiveUp"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.DisplayOrder = 9999
+pcall(function() screenGui.Parent = (gethui and gethui()) or playerGui end)
+if not screenGui.Parent then screenGui.Parent = playerGui end
+
+-- ========== MOBILE BUTTON ==========
+local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+local mobileBtn = Instance.new("TextButton")
+mobileBtn.Size = UDim2.new(0, 56, 0, 56)
+mobileBtn.Position = UDim2.new(0, 14, 0.5, -28)
+mobileBtn.BackgroundColor3 = BG
+mobileBtn.BackgroundTransparency = 0.08
+mobileBtn.Text = "NG"
+mobileBtn.TextColor3 = AC
+mobileBtn.Font = Enum.Font.GothamBold
+mobileBtn.TextSize = 17
+mobileBtn.BorderSizePixel = 0
+mobileBtn.Visible = isMobile
+mobileBtn.Parent = screenGui
+local mStroke = Instance.new("UIStroke"); mStroke.Color = AC; mStroke.Thickness = 1.5; mStroke.Transparency = 0.2; mStroke.Parent = mobileBtn
+local mCorner = Instance.new("UICorner"); mCorner.CornerRadius = UDim.new(0, 10); mCorner.Parent = mobileBtn
+
+-- ========== MAIN PANEL ==========
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 470, 0, 360)
+main.Position = UDim2.new(0.5, -235, 0.5, -180)
+main.BackgroundColor3 = BG
+main.BackgroundTransparency = 0.08
+main.BorderSizePixel = 0
+main.Visible = false
+main.Parent = screenGui
+local mainStroke = Instance.new("UIStroke"); mainStroke.Color = AC; mainStroke.Thickness = 1.5; mainStroke.Transparency = 0.35; mainStroke.Parent = main
+local mainCorner = Instance.new("UICorner"); mainCorner.CornerRadius = UDim.new(0, 8); mainCorner.Parent = main
+
+-- ========== TITLE BAR ==========
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 34)
+titleBar.BackgroundColor3 = BG2
+titleBar.BackgroundTransparency = 0.25
+titleBar.BorderSizePixel = 0
+titleBar.Active = true
+titleBar.Parent = main
+local tbCorner = Instance.new("UICorner"); tbCorner.CornerRadius = UDim.new(0, 8); tbCorner.Parent = titleBar
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -70, 1, 0)
+title.Position = UDim2.new(0, 14, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "NeverGonnaGiveUp"
+title.TextColor3 = AC
+title.Font = Enum.Font.GothamBold
+title.TextSize = 15
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = titleBar
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 26, 0, 26)
+closeBtn.Position = UDim2.new(1, -32, 0, 4)
+closeBtn.BackgroundColor3 = BG
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.fromRGB(255, 80, 80)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 13
+closeBtn.BorderSizePixel = 0
+closeBtn.Parent = titleBar
+local cbC = Instance.new("UICorner"); cbC.CornerRadius = UDim.new(0, 5); cbC.Parent = closeBtn
+
+-- ========== DRAG ==========
+do
+    local dragging, dragStart, startPos
+    titleBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = main.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+-- ========== TABS ==========
+local tabBar = Instance.new("Frame")
+tabBar.Size = UDim2.new(1, -20, 0, 28)
+tabBar.Position = UDim2.new(0, 10, 0, 42)
+tabBar.BackgroundTransparency = 1
+tabBar.Parent = main
+
+local content = Instance.new("Frame")
+content.Size = UDim2.new(1, -20, 1, -84)
+content.Position = UDim2.new(0, 10, 0, 78)
+content.BackgroundTransparency = 1
+content.Parent = main
+
+local pages = {}
+local tabButtons = {}
+
+local function makeTab(name, order)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 96, 1, 0)
+    btn.Position = UDim2.new(0, (order - 1) * 100, 0, 0)
+    btn.BackgroundColor3 = BG2
+    btn.BackgroundTransparency = 0.4
+    btn.Text = name
+    btn.TextColor3 = TXT
+    btn.Font = Enum.Font.Gotham
+    btn.TextSize = 12
+    btn.BorderSizePixel = 0
+    btn.Parent = tabBar
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 4); c.Parent = btn
+    tabButtons[name] = btn
+
+    local page = Instance.new("ScrollingFrame")
+    page.Size = UDim2.new(1, 0, 1, 0)
+    page.BackgroundTransparency = 1
+    page.BorderSizePixel = 0
+    page.ScrollBarThickness = 3
+    page.ScrollBarImageColor3 = AC
+    page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    page.Visible = false
+    page.Parent = content
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 8)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = page
+    local pad = Instance.new("UIPadding"); pad.PaddingTop = UDim.new(0, 6); pad.PaddingBottom = UDim.new(0, 6); pad.Parent = page
+    layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        page.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 12)
+    end)
+
+    pages[name] = page
+
+    btn.MouseButton1Click:Connect(function()
+        for n, p in pairs(pages) do p.Visible = (n == name) end
+        for n, b in pairs(tabButtons) do
+            b.TextColor3 = (n == name) and AC or TXT
+            b.BackgroundTransparency = (n == name) and 0.15 or 0.4
+        end
+    end)
+end
+
+makeTab("VISUAL", 1)
+makeTab("MISC", 2)
+pages["VISUAL"].Visible = true
+tabButtons["VISUAL"].TextColor3 = AC
+tabButtons["VISUAL"].BackgroundTransparency = 0.15
+
+-- ========== UI HELPERS ==========
+local function sectionLabel(parent, text)
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(1, 0, 0, 22)
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = AC
+    l.Font = Enum.Font.GothamBold
+    l.TextSize = 12
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.Parent = parent
+    return l
+end
+
+local function toggle(parent, label, default, callback)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 32)
+    row.BackgroundColor3 = BG2
+    row.BackgroundTransparency = 0.5
+    row.BorderSizePixel = 0
+    row.Parent = parent
+    local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 5); rc.Parent = row
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -70, 1, 0)
+    lbl.Position = UDim2.new(0, 12, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = label
+    lbl.TextColor3 = TXT
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = row
+
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(0, 38, 0, 18)
+    box.Position = UDim2.new(1, -50, 0.5, -9)
+    box.BackgroundColor3 = default and AC or Color3.fromRGB(50, 50, 58)
+    box.BorderSizePixel = 0
+    box.Parent = row
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(1, 0); bc.Parent = box
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 14, 0, 14)
+    knob.Position = UDim2.new(0, default and 22 or 2, 0.5, -7)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.BorderSizePixel = 0
+    knob.Parent = box
+    local kc = Instance.new("UICorner"); kc.CornerRadius = UDim.new(1, 0); kc.Parent = knob
+
+    local value = default
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 1, 0)
+    btn.BackgroundTransparency = 1
+    btn.Text = ""
+    btn.Parent = row
+
+    local function set(v, silent)
+        value = v
+        TweenService:Create(box, TweenInfo.new(0.15), { BackgroundColor3 = v and AC or Color3.fromRGB(50, 50, 58) }):Play()
+        TweenService:Create(knob, TweenInfo.new(0.15), { Position = UDim2.new(0, v and 22 or 2, 0.5, -7) }):Play()
+        if not silent and callback then callback(v) end
+    end
+
+    btn.MouseButton1Click:Connect(function()
+        set(not value)
+        saveConfig()
+    end)
+    return { set = set, get = function() return value end }
+end
+
+local function slider(parent, label, min, max, default, callback)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 42)
+    row.BackgroundColor3 = BG2
+    row.BackgroundTransparency = 0.5
+    row.BorderSizePixel = 0
+    row.Parent = parent
+    local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 5); rc.Parent = row
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -24, 0, 18)
+    lbl.Position = UDim2.new(0, 12, 0, 2)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = label .. ": " .. string.format("%.2f", default)
+    lbl.TextColor3 = TXT
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = row
+
+    local track = Instance.new("Frame")
+    track.Size = UDim2.new(1, -24, 0, 5)
+    track.Position = UDim2.new(0, 12, 0, 28)
+    track.BackgroundColor3 = Color3.fromRGB(50, 50, 58)
+    track.BorderSizePixel = 0
+    track.Parent = row
+    local tc = Instance.new("UICorner"); tc.CornerRadius = UDim.new(1, 0); tc.Parent = track
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
+    fill.BackgroundColor3 = AC
+    fill.BorderSizePixel = 0
+    fill.Parent = track
+    local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(1, 0); fc.Parent = fill
+
+    local dragging = false
+    local function setFromX(x)
+        local rel = math.clamp((x - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+        local v = min + (max - min) * rel
+        fill.Size = UDim2.new(rel, 0, 1, 0)
+        lbl.Text = label .. ": " .. string.format("%.2f", v)
+        if callback then callback(v) end
+        saveConfig()
+    end
+
+    track.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; setFromX(i.Position.X)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            setFromX(i.Position.X)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+    return {
+        set = function(v)
+            local rel = math.clamp((v - min) / (max - min), 0, 1)
+            fill.Size = UDim2.new(rel, 0, 1, 0)
+            lbl.Text = label .. ": " .. string.format("%.2f", v)
+        end
+    }
+end
+
+local function colorRow(parent, label, default, callback)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 32)
+    row.BackgroundColor3 = BG2
+    row.BackgroundTransparency = 0.5
+    row.BorderSizePixel = 0
+    row.Parent = parent
+    local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 5); rc.Parent = row
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -70, 1, 0)
+    lbl.Position = UDim2.new(0, 12, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = label
+    lbl.TextColor3 = TXT
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = row
+
+    local current = Color3.fromRGB(default[1], default[2], default[3])
+    local swatch = Instance.new("TextButton")
+    swatch.Size = UDim2.new(0, 38, 0, 18)
+    swatch.Position = UDim2.new(1, -50, 0.5, -9)
+    swatch.BackgroundColor3 = current
+    swatch.Text = ""
+    swatch.BorderSizePixel = 0
+    swatch.Parent = row
+    local sc = Instance.new("UICorner"); sc.CornerRadius = UDim.new(0, 4); sc.Parent = swatch
+
+    local popup = Instance.new("Frame")
+    popup.Size = UDim2.new(0, 220, 0, 118)
+    popup.BackgroundColor3 = BG
+    popup.BorderSizePixel = 0
+    popup.Visible = false
+    popup.ZIndex = 25
+    popup.Parent = main
+    local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0, 5); pc.Parent = popup
+    local ps = Instance.new("UIStroke"); ps.Color = AC; ps.Thickness = 1; ps.Transparency = 0.3; ps.Parent = popup
+
+    for i, ch in ipairs({ {"R", 1}, {"G", 2}, {"B", 3} }) do
+        local l = Instance.new("TextLabel")
+        l.Size = UDim2.new(0, 16, 0, 26)
+        l.Position = UDim2.new(0, 8, 0, (i - 1) * 32 + 8)
+        l.BackgroundTransparency = 1
+        l.Text = ch[1]
+        l.TextColor3 = TXT
+        l.Font = Enum.Font.Gotham
+        l.TextSize = 11
+        l.Parent = popup
+
+        local track = Instance.new("Frame")
+        track.Size = UDim2.new(0, 180, 0, 6)
+        track.Position = UDim2.new(0, 30, 0, (i - 1) * 32 + 18)
+        track.BackgroundColor3 = Color3.fromRGB(50, 50, 58)
+        track.BorderSizePixel = 0
+        track.Parent = popup
+        local ttc = Instance.new("UICorner"); ttc.CornerRadius = UDim.new(1, 0); ttc.Parent = track
+
+        local cur = ch[2] == 1 and current.R or ch[2] == 2 and current.G or current.B
+        local fill = Instance.new("Frame")
+        fill.Size = UDim2.new(cur, 0, 1, 0)
+        fill.BackgroundColor3 = AC
+        fill.BorderSizePixel = 0
+        fill.Parent = track
+
+        local drag = false
+        local function apply(x)
+            local rel = math.clamp((x - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+            fill.Size = UDim2.new(rel, 0, 1, 0)
+            if ch[2] == 1 then current = Color3.new(rel, current.G, current.B)
+            elseif ch[2] == 2 then current = Color3.new(current.R, rel, current.B)
+            else current = Color3.new(current.R, current.G, rel) end
+            swatch.BackgroundColor3 = current
+            if callback then callback({ math.floor(current.R * 255 + 0.5), math.floor(current.G * 255 + 0.5), math.floor(current.B * 255 + 0.5) }) end
+            saveConfig()
+        end
+        track.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                drag = true; apply(inp.Position.X)
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(inp)
+            if drag and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                apply(inp.Position.X)
+            end
+        end)
+        UserInputService.InputEnded:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                drag = false
+            end
+        end)
+    end
+
+    swatch.MouseButton1Click:Connect(function()
+        popup.Visible = not popup.Visible
+        popup.Position = UDim2.new(0, row.AbsolutePosition.X - main.AbsolutePosition.X, 0, row.AbsolutePosition.Y - main.AbsolutePosition.Y + 32)
+    end)
+    return {
+        set = function(t)
+            current = Color3.fromRGB(t[1], t[2], t[3])
+            swatch.BackgroundColor3 = current
+        end
+    }
+end
+
+-- ========== CHINA HAT ==========
+local hatPart
+local function clearHat()
+    if hatPart then hatPart:Destroy(); hatPart = nil end
+end
+
+local function applyHat()
+    clearHat()
+    if not S.chinaHat then return end
+    local char = lp.Character
+    local head = char and char:FindFirstChild("Head")
+    if not head then return end
+
+    local hat = Instance.new("Part")
+    hat.Name = "NG_ChinaHat"
+    hat.Size = Vector3.new(2.4, 0.15, 2.4)
+    hat.CanCollide = false
+    hat.Massless = true
+    hat.Material = Enum.Material.Neon
+    hat.Color = Color3.fromRGB(S.chinaHatColor[1], S.chinaHatColor[2], S.chinaHatColor[3])
+    hat.Transparency = S.chinaHatTransparency
+    hat.CastShadow = false
+    hat.Anchored = false
+
+    local mesh = Instance.new("SpecialMesh")
+    mesh.MeshType = Enum.MeshType.Sphere
+    mesh.Scale = Vector3.new(1, 0.1, 1)
+    mesh.Parent = hat
+
+    local weld = Instance.new("Weld")
+    weld.Part0 = head
+    weld.Part1 = hat
+    weld.C0 = CFrame.new(0, 1.05, 0)
+    weld.Parent = hat
+
+    hat.Parent = char
+    hatPart = hat
+end
+
+-- ========== TRAIL ==========
+local trailObj, trailA0, trailA1
+local function clearTrail()
+    if trailObj then trailObj:Destroy(); trailObj = nil end
+    if trailA0 then trailA0:Destroy(); trailA0 = nil end
+    if trailA1 then trailA1:Destroy(); trailA1 = nil end
+end
+
+local function applyTrail()
+    clearTrail()
+    if not S.trail then return end
+    local char = lp.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    trailA0 = Instance.new("Attachment"); trailA0.Position = Vector3.new(0, 0.5, 0); trailA0.Parent = hrp
+    trailA1 = Instance.new("Attachment"); trailA1.Position = Vector3.new(0, -0.5, 0); trailA1.Parent = hrp
+
+    local trail = Instance.new("Trail")
+    trail.Attachment0 = trailA0
+    trail.Attachment1 = trailA1
+    trail.Lifetime = 0.4
+    trail.MinLength = 0.1
+    trail.FaceCamera = true
+    trail.Color = ColorSequence.new(Color3.fromRGB(S.trailColor[1], S.trailColor[2], S.trailColor[3]))
+    trail.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.2),
+        NumberSequenceKeypoint.new(1, 1),
+    })
+    trail.Parent = hrp
+    trailObj = trail
+end
+
+-- ========== CLIENT SOUND ==========
+local soundObj
+local function applySound()
+    if soundObj then soundObj:Destroy(); soundObj = nil end
+    if not S.clientSound then return end
+    local s = Instance.new("Sound")
+    s.SoundId = S.soundId
+    s.Looped = true
+    s.Volume = S.soundVolume
+    s.Parent = SoundService
+    s:Play()
+    soundObj = s
+end
+
+-- ========== THIRD PERSON ==========
+local function applyThirdPerson()
+    if S.thirdPerson then
+        pcall(function()
+            lp.CameraMode = Enum.CameraMode.Classic
+            lp.CameraMaxZoomDistance = 32
+            lp.CameraMinZoomDistance = 8
+        end)
+    else
+        pcall(function()
+            lp.CameraMaxZoomDistance = 0.5
+            lp.CameraMinZoomDistance = 0.5
+        end)
+    end
+end
+
+-- ========== FULLBRIGHT ==========
+local lightSaved
+local function applyFullbright()
+    if S.fullBright then
+        if not lightSaved then
+            lightSaved = {
+                Brightness = Lighting.Brightness,
+                Ambient = Lighting.Ambient,
+                OutdoorAmbient = Lighting.OutdoorAmbient,
+                FogEnd = Lighting.FogEnd,
+            }
+        end
+        Lighting.Brightness = 2
+        Lighting.Ambient = Color3.new(1, 1, 1)
+        Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
+        Lighting.FogEnd = 1e6
+    elseif lightSaved then
+        for k, v in pairs(lightSaved) do Lighting[k] = v end
+        lightSaved = nil
+    end
+end
+
+-- ========== ANTI-AFK ==========
+local idleConn = lp.Idled:Connect(function()
+    if S.antiAfk then
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+        end)
+    end
+end)
+
+-- ========== BUILD UI ==========
+local visualPage = pages["VISUAL"]
+local miscPage = pages["MISC"]
+
+sectionLabel(visualPage, "COSMETICS")
+toggle(visualPage, "China Hat", S.chinaHat, function(v)
+    S.chinaHat = v; applyHat(); saveConfig()
+end)
+slider(visualPage, "Hat Transparency", 0, 1, S.chinaHatTransparency, function(v)
+    S.chinaHatTransparency = v
+    if hatPart then hatPart.Transparency = v end
+end)
+colorRow(visualPage, "Hat Color", S.chinaHatColor, function(c)
+    S.chinaHatColor = c
+    if hatPart then hatPart.Color = Color3.fromRGB(c[1], c[2], c[3]) end
+end)
+
+toggle(visualPage, "Trail", S.trail, function(v)
+    S.trail = v; applyTrail(); saveConfig()
+end)
+colorRow(visualPage, "Trail Color", S.trailColor, function(c)
+    S.trailColor = c
+    if trailObj then trailObj.Color = ColorSequence.new(Color3.fromRGB(c[1], c[2], c[3])) end
+end)
+
+sectionLabel(miscPage, "CAMERA")
+toggle(miscPage, "Third Person", S.thirdPerson, function(v)
+    S.thirdPerson = v; applyThirdPerson(); saveConfig()
+end)
+
+sectionLabel(miscPage, "AUDIO")
+toggle(miscPage, "Client Sound", S.clientSound, function(v)
+    S.clientSound = v; applySound(); saveConfig()
+end)
+slider(miscPage, "Sound Volume", 0, 1, S.soundVolume, function(v)
+    S.soundVolume = v
+    if soundObj then soundObj.Volume = v end
+end)
+
+sectionLabel(miscPage, "WORLD")
+toggle(miscPage, "Fullbright", S.fullBright, function(v)
+    S.fullBright = v; applyFullbright(); saveConfig()
+end)
+toggle(miscPage, "Anti-AFK", S.antiAfk, function(v)
+    S.antiAfk = v; saveConfig()
+end)
+
+-- ========== VISIBILITY ==========
+local function setMenuVisible(v)
+    main.Visible = v
+    if isMobile then mobileBtn.Visible = not v end
+end
+
+closeBtn.MouseButton1Click:Connect(function() setMenuVisible(false) end)
+mobileBtn.MouseButton1Click:Connect(function() setMenuVisible(true) end)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == Enum.KeyCode.RightShift then
+        setMenuVisible(not main.Visible)
+    end
+end)
+
+-- ========== RE-APPLY ON RESPAWN ==========
+local function onCharacter(char)
+    char:WaitForChild("Humanoid", 10)
+    task.wait(0.3)
+    applyHat()
+    applyTrail()
+end
+
+lp.CharacterAdded:Connect(onCharacter)
+if lp.Character then onCharacter(lp.Character) end
+
+-- ========== APPLY SAVED STATE ==========
+applyHat()
+applyTrail()
+applySound()
+applyThirdPerson()
+applyFullbright()
+
+-- ========== UNLOAD ==========
+local function Unload()
+    pcall(function() screenGui:Destroy() end)
+    clearHat()
+    clearTrail()
+    if soundObj then soundObj:Destroy(); soundObj = nil end
+    pcall(function()
+        lp.CameraMaxZoomDistance = 400
+        lp.CameraMinZoomDistance = 0.5
+        lp.CameraMode = Enum.CameraMode.Classic
+    end)
+    pcall(function()
+        if lightSaved then
+            for k, v in pairs(lightSaved) do Lighting[k] = v end
+            lightSaved = nil
+        end
+    end)
+    pcall(function() idleConn:Disconnect() end)
+    getgenv().NeverGonnaGiveUp = nil
+end
+
+getgenv().NeverGonnaGiveUp.Unload = Unload
+getgenv().NeverGonnaGiveUp.State = S
+getgenv().NeverGonnaGiveUp.Save = saveConfig
